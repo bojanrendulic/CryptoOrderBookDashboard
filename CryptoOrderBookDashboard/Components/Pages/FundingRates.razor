@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject FundingStore Store
 @inject PositioningService Positioning
+@inject FeedHealthRegistry FeedHealth
 
 <PageTitle>Funding Rates</PageTitle>
 
@@ -43,6 +44,16 @@
             <label for="extremesOnly" class="form-check-label">Extremes only</label>
         </div>
         <span class="funding-count">@_visible.Count shown</span>
+        @if (FeedHealth.Evaluate(FeedHealthRegistry.MarkPriceFeed) is { } markPrices)
+        {
+            <span class="funding-count @(markPrices.Health.IsProblem ? "funding-stale" : "")" title="@markPrices.Name: @markPrices.Health.State - @markPrices.Health.Reason">
+                mark prices: @(markPrices.Health.Age is { } age && age >= TimeSpan.FromSeconds(2) ? $"updated {DisplayFormat.Duration(age)} ago" : "live")
+                @if (markPrices.Health.IsProblem)
+                {
+                    <b> · @markPrices.Health.State.ToString().ToUpperInvariant()</b>
+                }
+            </span>
+        }
     </div>
 
     @if (!Store.HistoryLoaded)

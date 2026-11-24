@@ -1,10 +1,21 @@
 @implements IDisposable
 @inject TradeStore Store
 @inject HistoricalTradeSearchService SearchService
+@inject FeedHealthRegistry FeedHealth
 
 <div class="trade-tape-panel">
     <div class="trade-tape-header">
         <span class="trade-tape-title">@Symbol <span class="trade-tape-market">@MarketLabel</span></span>
+        @if (_health is { } health)
+        {
+            @* Trades can pause on a quiet pair, so their age is information only; a warning is
+               shown just when the connection itself is down. *@
+            <span class="trade-tape-age" title="@health.Name: @health.Health.State - @health.Health.Reason">@TradeAgeText(health.Health.Age)</span>
+            @if (health.Health.State != FeedHealthState.Healthy)
+            {
+                <span class="trade-tape-conn @(health.Health.IsProblem ? "problem" : "")">@health.Connection</span>
+            }
+        }
     </div>
 
     <div class="trade-tape-delta">
@@ -90,6 +101,8 @@
 </div>
 
 @code {
+    private FeedStatusEntry? _health;
+
     [Parameter, EditorRequired]
     public MarketType Market { get; set; }
 
@@ -291,7 +304,13 @@
         Volatile.Write(ref _lastRefreshTicks, Environment.TickCount64);
         _trades = Store.GetTrades(_key, MinNotionalUsd, MaxNotionalUsd);
         (_buyVolumeUsd, _sellVolumeUsd) = Store.GetVolumeDelta(_key, DeltaWindow, MinNotionalUsd, MaxNotionalUsd);
+        _health = FeedHealth.Evaluate(FeedHealthRegistry.TradeFeed(Market, Symbol));
     }
+
+    private static string TradeAgeText(TimeSpan? age) =>
+        age is not { } a ? "no trades yet"
+        : a < TimeSpan.FromSeconds(2) ? "live"
+        : $"last trade {DisplayFormat.Duration(a)} ago";
 
     private RenderFragment RenderRow(TradeEntry trade, bool showDate)
     {

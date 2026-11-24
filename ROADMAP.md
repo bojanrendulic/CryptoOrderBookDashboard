@@ -13,7 +13,7 @@ Ideas for taking the dashboard from "live order book viewer" to a full market-st
 | 3 | Bid/ask depth imbalance | Market data | ✅ |
 | 4 | Open interest vs price | Market data | 🟡 |
 | 5 | Liquidations feed | Market data | ✅ |
-| 6 | Feed health and stale-data indicator | Reliability | 🟡 |
+| 6 | Feed health and stale-data indicator | Reliability | ✅ |
 | 7 | Depth chart | Visualization | ✅ |
 | 8 | Order book heatmap over time | Visualization | ⬜ |
 | 9 | Multi-symbol watchlist | Visualization | ⬜ |
@@ -77,7 +77,7 @@ A live list of forced liquidations, in the style of Coinglass. Popular and visua
 
 ## Visualization and UX
 
-### 6. Feed health and stale-data indicator 🟡
+### 6. Feed health and stale-data indicator ✅
 
 Users have to know whether they can trust the numbers they are looking at.
 
@@ -90,6 +90,13 @@ Users have to know whether they can trust the numbers they are looking at.
   - "Last update" age on each panel.
   - A small global status indicator in the nav.
   - A `/health` endpoint (ASP.NET Core health checks) reporting the state of each feed.
+- Done:
+  - per-feed staleness rules (message age for order books and mark prices, connection state for trades and liquidations, last fetch for REST data);
+  - a **Stale** badge, dimmed data and "updated Ns ago" on panels;
+  - a "Feeds n/m" indicator in the nav;
+  - `/health` (503 when any feed is stale or down);
+  - a watchdog that force-reconnects silent streams;
+  - tests.
 - Done: the panel header shows how far the sync snapshot reaches and how long deeper levels have been learned from live updates. Data beyond the snapshot is marked (dimmed rows, a faint chart segment, "≥" depth figures). Binance snapshots only 1000 levels on futures, often just ±0.2% of price.
 
 ### 7. Depth chart ✅

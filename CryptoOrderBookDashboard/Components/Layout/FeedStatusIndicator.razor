@@ -1,0 +1,80 @@
+@implements IDisposable
+@inject FeedHealthRegistry FeedHealth
+
+@* Global feed status for the top nav: a dot plus "Feeds healthy/total"; hovering lists every feed
+   that isn't healthy. Re-evaluated once a second, but only re-rendered when the text changes. *@
+<span class="feed-status @_css" title="@_title">
+    <span class="feed-dot"></span>
+    @_label
+</span>
+
+@code {
+    private string _css = "unknown";
+    private string _label = "Feeds …";
+    private string _title = string.Empty;
+    private Timer? _timer;
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        Update();
+        _timer = new Timer(_ => OnTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    // Timer callback on a thread-pool thread: every exception must be caught here.
+    private async void OnTick()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (Update())
+                {
+                    StateHasChanged();
+                }
+            });
+        }
+        catch (ObjectDisposedException)
+        {
+            // Circuit was torn down between ticks.
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    // Returns true if anything visible changed.
+    private bool Update()
+    {
+        var feeds = FeedHealth.EvaluateAll();
+        var healthy = feeds.Count(f => f.Health.State == FeedHealthState.Healthy);
+        var problems = feeds.Where(f => f.Health.IsProblem).ToList();
+        var degraded = feeds.Where(f => f.Health.State == FeedHealthState.Degraded).ToList();
+
+        var css = feeds.Count == 0 ? "unknown" : problems.Count > 0 ? "problem" : degraded.Count > 0 ? "degraded" : "healthy";
+        var label = feeds.Count == 0 ? "Feeds …" : $"Feeds {healthy}/{feeds.Count}";
+        var title = problems.Count + degraded.Count == 0
+            ? $"All {feeds.Count} feeds healthy"
+            : string.Join(Environment.NewLine, problems.Concat(degraded).Select(f => $"{f.Health.State}: {f.Name} - {f.Health.Reason}"));
+
+        if (css == _css && label == _label && title == _title)
+        {
+            return false;
+        }
+
+        (_css, _label, _title) = (css, label, title);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer?.Dispose();
+    }
+}

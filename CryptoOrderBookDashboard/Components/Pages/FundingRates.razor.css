@@ -337,3 +337,7 @@ span.sentiment-strongbullish {
 .funding-help li {
     margin-bottom: 0.35rem;
 }
+
+.funding-stale {
+    color: #c0392b;
+}

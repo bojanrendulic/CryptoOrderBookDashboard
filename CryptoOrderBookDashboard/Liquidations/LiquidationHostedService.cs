@@ -2,6 +2,7 @@ using Binance.Net.Enums;
 using Binance.Net.Interfaces.Clients;
 using Binance.Net.Objects.Models.Futures.Socket;
 using CryptoExchange.Net.Objects.Sockets;
+using CryptoOrderBookDashboard.FeedHealth;
 using CryptoOrderBookDashboard.Persistence;
 using Microsoft.Extensions.Options;
 
@@ -20,8 +21,12 @@ public sealed class LiquidationHostedService(
     LiquidationRepository repository,
     PersistenceWriter writer,
     IOptions<LiquidationOptions> options,
+    FeedHealthRegistry feedHealth,
     ILogger<LiquidationHostedService> logger) : BackgroundService
 {
+    // Minutes without liquidations are normal, so only the connection state counts for health.
+    private readonly FeedHandle _health = feedHealth.Register(FeedHealthRegistry.LiquidationFeed, "Liquidations", FeedKind.ConnectionOnly);
+
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(30);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -83,14 +88,25 @@ public sealed class LiquidationHostedService(
             if (result.Success)
             {
                 var subscription = result.Data;
-                subscription.ConnectionLost += () => EndSession();
-                subscription.ConnectionRestored += downtime => store.BeginSession(DateTime.UtcNow);
+                subscription.ConnectionLost += () =>
+                {
+                    _health.SetConnection(FeedConnection.Reconnecting);
+                    EndSession();
+                };
+                subscription.ConnectionClosed += () => _health.SetConnection(FeedConnection.Disconnected);
+                subscription.ConnectionRestored += downtime =>
+                {
+                    _health.SetConnection(FeedConnection.Connected);
+                    store.BeginSession(DateTime.UtcNow);
+                };
+                _health.SetConnection(FeedConnection.Connected);
                 store.BeginSession(DateTime.UtcNow);
                 logger.LogInformation("Subscribed to the liquidation stream");
                 return;
             }
 
             logger.LogWarning("Liquidation stream subscription failed: {Error}; retrying in {Delay}", result.Error, delay);
+            _health.SetConnection(FeedConnection.Reconnecting);
             await Task.Delay(delay, ct);
             delay = TimeSpan.FromSeconds(Math.Min(60, delay.TotalSeconds * 2));
         }
@@ -108,6 +124,7 @@ public sealed class LiquidationHostedService(
     {
         try
         {
+            _health.MarkMessage();
             var data = update.Data;
 
             // Size what was actually filled, at the average fill price - not the order's limit.

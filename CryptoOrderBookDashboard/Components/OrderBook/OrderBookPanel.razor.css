@@ -238,3 +238,33 @@
     font-size: 0.75rem;
     cursor: help;
 }
+
+/* Feed health: age of the last update, and a stale state when a synced book goes silent. */
+.order-book-age {
+    margin-left: auto;
+    margin-right: 0.6rem;
+    color: #777;
+    font-size: 0.72rem;
+    cursor: help;
+}
+
+.status-stale {
+    background-color: #7a4a0e;
+    color: #ffd59a;
+    cursor: help;
+}
+
+.order-book-panel.stale {
+    border-color: #7a4a0e;
+}
+
+.order-book-panel.stale .order-book-age {
+    color: #ffb347;
+}
+
+/* The numbers can't be trusted while stale, so make that visible on the data itself. */
+.order-book-panel.stale .order-book-columns,
+.order-book-panel.stale .depth-summary,
+.order-book-panel.stale ::deep .depth-chart {
+    opacity: 0.45;
+}

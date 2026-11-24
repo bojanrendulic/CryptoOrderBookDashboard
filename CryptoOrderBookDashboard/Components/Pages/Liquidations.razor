@@ -3,6 +3,7 @@
 @inject LiquidationStore Store
 @inject IOptions<OrderBookDashboardOptions> Options
 @inject IOptions<LiquidationOptions> LiquidationSettings
+@inject FeedHealthRegistry FeedHealth
 
 <PageTitle>Liquidations</PageTitle>
 
@@ -12,6 +13,11 @@
         <span>USDT-M perpetuals</span>
         <span class="liq-sampled" title="@SampledTitle">sampled</span>
         <span class="liq-coverage">@CoverageText</span>
+        @if (FeedHealth.Evaluate(FeedHealthRegistry.LiquidationFeed) is { Health.Age: { } lastAge })
+        {
+            @* Quiet minutes are normal here, so this is information, not a warning. *@
+            <span class="liq-coverage">· last liquidation @DisplayFormat.Duration(lastAge) ago</span>
+        }
         @if (_summary.Gaps.Count > 0)
         {
             <span class="liq-gaps" title="@GapsTitle">@_summary.Gaps.Count gap(s) in the last 24h</span>

@@ -13,6 +13,7 @@ It streams live market data over WebSockets, keeps fully synchronized local orde
 - **Funding rates** (`/funding`) for all ~900 USDT-M perpetuals. Shows the live estimated rate (normalized to 8h, since many symbols settle every 4h or 1h), annualized rate, mark vs index premium, a countdown to settlement and 30 days of settled history with daily bars. Each row carries a sentiment label measured against the real neutral rate of +0.01%/8h, and extremes (crowded longs or shorts) are highlighted. A market-wide summary shows the median funding and how many perpetuals are crowded on each side. Selecting a symbol adds open interest with its 24h change, the long/short account ratio and the top traders' position ratio. Direct link: `/funding?symbol=BTCUSDT`.
 - **Liquidations** (`/liquidations`) for all USDT-M perpetuals from the `!forceOrder@arr` stream: a filterable live tape, rolling 1h/24h long vs short totals, the top symbols over 24h and a "sampling pressure" list. Binance publishes at most one liquidation per symbol per second, so everything is clearly marked as **sampled** and totals are shown as lower bounds (≥). There is no public liquidation history, so the page also shows since when data has been collected and any gaps.
 - **SQLite persistence**: liquidations survive restarts. Per-minute totals of every liquidation and the individual large ones (≥ $200k by default) are stored in a local SQLite file (`data/dashboard.db`, WAL mode, batched transactions from a single writer, one-year retention by default).
+- **Feed health**: every panel shows how fresh its data is ("live" or "updated 7s ago"). A synced book or the mark price stream that goes silent is flagged **Stale** and dimmed, instead of quietly showing frozen numbers. Silent streams are reconnected automatically. A status dot in the nav ("Feeds 36/36") lists any problem on hover, and `/health` reports every feed as JSON (HTTP 503 if any feed is stale or down, 200 while starting up).
 - **Spot and Futures side by side** for every tracked symbol.
 - Public market data only. **No API keys required.**
 
@@ -84,6 +85,8 @@ Persistence and liquidations:
 | `Persistence:DatabasePath` | SQLite file, relative to the app folder. Created on first start. |
 | `Persistence:RetentionDays` | Rows older than this are deleted daily. `0` keeps everything. |
 | `Liquidations:MinPersistUsd` | Individual liquidations at or above this USD size are stored. Per-minute totals are always stored. |
+| `FeedHealth:StaleAfterSeconds` | An order book or the mark price stream counts as stale after this many seconds without updates (default 10). |
+| `FeedHealth:ReconnectAfterSeconds` | A stale stream is force-reconnected after this long (default 30, `0` disables). |
 
 ## Tests
 

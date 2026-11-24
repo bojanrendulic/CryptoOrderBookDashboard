@@ -1,5 +1,6 @@
 using Binance.Net.Interfaces.Clients;
 using Binance.Net.Objects.Models.Futures.Socket;
+using CryptoOrderBookDashboard.FeedHealth;
 
 namespace CryptoOrderBookDashboard.Funding;
 
@@ -12,8 +13,14 @@ public sealed class FundingRateHostedService(
     FundingStore store,
     IBinanceRestClient restClient,
     IBinanceSocketClient socketClient,
+    FeedHealthRegistry feedHealth,
     ILogger<FundingRateHostedService> logger) : BackgroundService
 {
+    // The mark price stream ticks every second, so silence means trouble (MessageAge). The
+    // history is polled every 10 minutes, so it is judged by its last successful refresh.
+    private readonly FeedHandle _markPriceHealth = feedHealth.Register(FeedHealthRegistry.MarkPriceFeed, "Funding", FeedKind.MessageAge);
+    private readonly FeedHandle _historyHealth = feedHealth.Register(FeedHealthRegistry.FundingHistoryFeed, "Funding", FeedKind.Rest);
+
     private const int HistoryPageLimit = 1000;
 
     // Safety cap; a full 30-day backfill currently needs ~120 pages.
@@ -31,20 +38,31 @@ public sealed class FundingRateHostedService(
 
         var subscription = await socketClient.UsdFuturesApi.ExchangeData.SubscribeToAllMarkPriceUpdatesAsync(
             1000,
-            update => store.UpdateTickers(update.Data.Where(IsFundingSymbol).Select(ToTicker)),
+            update =>
+            {
+                _markPriceHealth.MarkMessage();
+                store.UpdateTickers(update.Data.Where(IsFundingSymbol).Select(ToTicker));
+            },
             stoppingToken);
 
         if (subscription.Success)
         {
+            _markPriceHealth.SetConnection(FeedConnection.Connected);
+            _markPriceHealth.Reconnect = () => subscription.Data.ReconnectAsync();
+            subscription.Data.ConnectionLost += () => _markPriceHealth.SetConnection(FeedConnection.Reconnecting);
+            subscription.Data.ConnectionClosed += () => _markPriceHealth.SetConnection(FeedConnection.Disconnected);
+            subscription.Data.ConnectionRestored += downtime => _markPriceHealth.SetConnection(FeedConnection.Connected);
+
             // Rates and next-funding times may have moved while disconnected.
             subscription.Data.ConnectionRestored += downtime => _ = LoadSnapshotAsync(stoppingToken);
         }
         else
         {
             logger.LogError("Failed to subscribe to mark price updates: {Error}", subscription.Error);
+            _markPriceHealth.SetConnection(FeedConnection.Disconnected);
         }
 
-        await FetchHistoryAsync(DateTime.UtcNow.AddDays(-FundingStore.HistoryDays), stoppingToken);
+        MarkHistory(await FetchHistoryAsync(DateTime.UtcNow.AddDays(-FundingStore.HistoryDays), stoppingToken));
         store.PublishHistory(loaded: true);
 
         var lastIntervalRefresh = DateTime.UtcNow;
@@ -55,7 +73,7 @@ public sealed class FundingRateHostedService(
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 var from = store.LatestSettlementUtc?.AddMilliseconds(1) ?? DateTime.UtcNow.AddDays(-FundingStore.HistoryDays);
-                await FetchHistoryAsync(from, stoppingToken);
+                MarkHistory(await FetchHistoryAsync(from, stoppingToken));
                 store.PublishHistory(loaded: true);
 
                 if (DateTime.UtcNow - lastIntervalRefresh >= IntervalRefreshInterval)
@@ -123,7 +141,17 @@ public sealed class FundingRateHostedService(
     // Pages forward in time from `from`. Results are ascending by funding time; the next page
     // starts at the last page's final timestamp (not +1ms) because several symbols settle at
     // the same instant and a page can end in the middle of them - AddSettlements de-duplicates.
-    private async Task FetchHistoryAsync(DateTime from, CancellationToken ct)
+    private void MarkHistory(bool success)
+    {
+        _historyHealth.SetConnection(FeedConnection.Connected);
+        if (success)
+        {
+            _historyHealth.MarkMessage();
+        }
+    }
+
+    // Returns false if a page failed (the next refresh resumes from the latest stored settlement).
+    private async Task<bool> FetchHistoryAsync(DateTime from, CancellationToken ct)
     {
         var start = from;
 
@@ -141,7 +169,7 @@ public sealed class FundingRateHostedService(
             {
                 // The next refresh resumes from the latest stored settlement, so nothing is lost.
                 logger.LogWarning("Funding history page from {Start} failed: {Error}", start, result.Error);
-                return;
+                return false;
             }
 
             var rows = result.Data;
@@ -155,7 +183,7 @@ public sealed class FundingRateHostedService(
 
             if (rows.Length < HistoryPageLimit)
             {
-                return;
+                return true;
             }
 
             var first = rows[0].FundingTime;
@@ -164,6 +192,7 @@ public sealed class FundingRateHostedService(
         }
 
         logger.LogWarning("Funding history fetch stopped at the {Pages}-page safety cap", MaxHistoryPages);
+        return true;
     }
 
     private static bool IsFundingSymbol(BinanceFuturesUsdtStreamMarkPrice m) =>

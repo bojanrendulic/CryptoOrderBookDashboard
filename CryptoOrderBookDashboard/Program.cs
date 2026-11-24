@@ -1,5 +1,7 @@
 using CryptoOrderBookDashboard.Common;
 using CryptoOrderBookDashboard.Components;
+using CryptoOrderBookDashboard.FeedHealth;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using CryptoOrderBookDashboard.Funding;
 using CryptoOrderBookDashboard.Liquidations;
 using CryptoOrderBookDashboard.OrderBooks;
@@ -16,6 +18,14 @@ builder.Services.AddRazorComponents()
 builder.Services.Configure<OrderBookDashboardOptions>(
     builder.Configuration.GetSection(OrderBookDashboardOptions.SectionName));
 builder.Services.AddBinance(options => { });
+
+// Feed health: every feed reports messages and connection changes to the registry; the monitor
+// logs transitions and force-reconnects silent streams; /health reports it all.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.Configure<FeedHealthOptions>(builder.Configuration.GetSection(FeedHealthOptions.SectionName));
+builder.Services.AddSingleton<FeedHealthRegistry>();
+builder.Services.AddHostedService<FeedHealthMonitor>();
+builder.Services.AddHealthChecks().AddCheck<FeedsHealthCheck>("feeds");
 
 // SQLite persistence. The writer is registered before every feed that writes to it: hosted
 // services stop in reverse order, so it stops last and can drain what the feeds queued.
@@ -64,6 +74,9 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
+// 200 Healthy / 200 Degraded (connecting, syncing) / 503 Unhealthy (any feed stale or down).
+app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = FeedsHealthCheck.WriteResponseAsync });
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

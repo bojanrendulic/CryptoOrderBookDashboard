@@ -1,6 +1,7 @@
 using Binance.Net.Interfaces.Clients;
 using Binance.Net.Objects.Models.Spot.Socket;
 using CryptoExchange.Net.Objects.Sockets;
+using CryptoOrderBookDashboard.FeedHealth;
 using CryptoOrderBookDashboard.OrderBooks;
 using CryptoOrderBookDashboard.OrderBooks.Configuration;
 using Microsoft.Extensions.Options;
@@ -12,6 +13,7 @@ public sealed class TradeFeedHostedService(
     TradeStore store,
     IBinanceRestClient restClient,
     IBinanceSocketClient socketClient,
+    FeedHealthRegistry feedHealth,
     ILogger<TradeFeedHostedService> logger) : BackgroundService
 {
     private const int BackfillLimit = 1000;
@@ -30,6 +32,10 @@ public sealed class TradeFeedHostedService(
                 var symbol = tracked.Symbol;
                 store.Register(key);
 
+                // Trades can legitimately pause on a quiet pair, so only the connection state
+                // counts for health; the age of the last trade is shown for information.
+                var health = feedHealth.Register(FeedHealthRegistry.TradeFeed(market, symbol), "Trades", FeedKind.ConnectionOnly);
+
                 // Subscribe first, then backfill: the backfill overlaps whatever the stream has
                 // already delivered and the store de-duplicates by id, so no trades fall into a
                 // gap between the REST snapshot and the first stream message.
@@ -37,11 +43,11 @@ public sealed class TradeFeedHostedService(
                 {
                     MarketType.Spot => await socketClient.SpotApi.ExchangeData.SubscribeToAggregatedTradeUpdatesAsync(
                         tracked.Symbol,
-                        update => OnTrade(key, update.Data),
+                        update => OnTrade(key, health, update.Data),
                         stoppingToken),
                     MarketType.UsdFutures => await socketClient.UsdFuturesApi.ExchangeData.SubscribeToAggregatedTradeUpdatesAsync(
                         tracked.Symbol,
-                        update => OnTrade(key, update.Data),
+                        update => OnTrade(key, health, update.Data),
                         stoppingToken),
                     _ => throw new NotSupportedException($"Unsupported market type '{market}'")
                 };
@@ -49,6 +55,10 @@ public sealed class TradeFeedHostedService(
                 if (result.Success)
                 {
                     _subscriptions.Add((key, result.Data));
+                    health.SetConnection(FeedConnection.Connected);
+                    result.Data.ConnectionLost += () => health.SetConnection(FeedConnection.Reconnecting);
+                    result.Data.ConnectionClosed += () => health.SetConnection(FeedConnection.Disconnected);
+                    result.Data.ConnectionRestored += downtime => health.SetConnection(FeedConnection.Connected);
 
                     // Trades executed while the socket was down are never replayed by the
                     // stream, so fill that hole from REST once the connection comes back.
@@ -57,6 +67,7 @@ public sealed class TradeFeedHostedService(
                 else
                 {
                     logger.LogError("Failed to subscribe to trades for {Key}: {Error}", key, result.Error);
+                    health.SetConnection(FeedConnection.Disconnected);
                 }
 
                 await SafeBackfillAsync(key, market, symbol, stoppingToken);
@@ -73,8 +84,11 @@ public sealed class TradeFeedHostedService(
         }
     }
 
-    private void OnTrade(OrderBookKey key, BinanceStreamAggregatedTrade trade) =>
+    private void OnTrade(OrderBookKey key, FeedHandle health, BinanceStreamAggregatedTrade trade)
+    {
+        health.MarkMessage();
         store.AddTrade(key, new TradeEntry(trade.Id, trade.Price, trade.Quantity, trade.BuyerIsMaker, trade.TradeTime));
+    }
 
     private async Task SafeBackfillAsync(OrderBookKey key, MarketType market, string symbol, CancellationToken ct)
     {

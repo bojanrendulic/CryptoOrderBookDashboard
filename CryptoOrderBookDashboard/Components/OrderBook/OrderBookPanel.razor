@@ -3,11 +3,20 @@
 @inject OrderBookStore Store
 @inject IOptions<OrderBookDashboardOptions> Options
 @inject IJSRuntime JS
+@inject FeedHealthRegistry FeedHealth
 
-<div class="order-book-panel @(_showChart && _curve is not null ? "with-chart" : "")">
+<div class="order-book-panel @(_showChart && _curve is not null ? "with-chart" : "") @(IsStale ? "stale" : "")">
     <div class="order-book-header">
         <span class="order-book-title">@Symbol <span class="order-book-market">@MarketLabel</span></span>
-        <span class="order-book-status status-@_snapshot.Status.ToString().ToLowerInvariant()">@_snapshot.Status</span>
+        <span class="order-book-age" title="@HealthTitle">@AgeLabel</span>
+        @if (IsStale)
+        {
+            <span class="order-book-status status-stale" title="@HealthTitle">Stale</span>
+        }
+        else
+        {
+            <span class="order-book-status status-@_snapshot.Status.ToString().ToLowerInvariant()">@_snapshot.Status</span>
+        }
     </div>
 
     <div class="order-book-spread">
@@ -148,6 +157,8 @@
     // refreshing (once a second), so a book that goes quiet still ends with an up-to-date chart.
     private long _curveVersion = long.MinValue;
 
+    private FeedStatusEntry? _health;
+    private string? _renderedHealthKey;
     private OrderBookSnapshot _snapshot = OrderBookSnapshot.Empty;
     private ElementReference _spreadMarker;
     private IJSObjectReference? _module;
@@ -204,8 +215,12 @@
             return;
         }
 
+        // A silent book raises no updates, so also re-render when its health or age label
+        // changes - that is what makes a "Stale" badge appear at all.
         var version = Store.GetVersion(_key);
-        if (version == Volatile.Read(ref _renderedVersion) && !CurveIsDue(version))
+        if (version == Volatile.Read(ref _renderedVersion)
+            && !CurveIsDue(version)
+            && HealthKey(EvaluateHealth()) == Volatile.Read(ref _renderedHealthKey))
         {
             return;
         }
@@ -239,8 +254,28 @@
         _snapshot = Store.GetSnapshot(_key, levels, MinNotionalUsd, MaxNotionalUsd, GroupPercent, EffectiveDepthPercent);
         _depth = RowsMode ? RowsSummary(_snapshot) : _snapshot.Depth;
         _rowsOutsideBand = DepthFollowsRows ? 0 : RowsOutsideBand(_snapshot, EffectiveDepthPercent);
+        _health = EvaluateHealth();
+        Volatile.Write(ref _renderedHealthKey, HealthKey(_health));
         RefreshCurve(version);
     }
+
+    private FeedStatusEntry? EvaluateHealth() => FeedHealth.Evaluate(FeedHealthRegistry.OrderBookFeed(Market, Symbol));
+
+    // What the header shows: state plus the age label (which only ticks once the feed lags).
+    private static string HealthKey(FeedStatusEntry? entry) => entry is null ? "" : $"{entry.Health.State}|{AgeText(entry.Health.Age)}";
+
+    private bool IsStale => _health?.Health.State == FeedHealthState.Stale;
+
+    // "live" while updates flow; seconds only once the feed lags, so a healthy panel doesn't
+    // re-render every second just for a ticking counter.
+    private static string AgeText(TimeSpan? age) =>
+        age is not { } a ? "no updates yet"
+        : a < TimeSpan.FromSeconds(2) ? "live"
+        : $"updated {DisplayFormat.Duration(a)} ago";
+
+    private string AgeLabel => _health is null ? "" : AgeText(_health.Health.Age);
+
+    private string HealthTitle => _health is null ? "" : $"{_health.Name}: {_health.Health.State} - {_health.Health.Reason}";
 
     // Rows mode only makes sense with a size filter: unfiltered rows are just the top few levels.
     private bool RowsMode => DepthFollowsRows && (MinNotionalUsd is not null || MaxNotionalUsd is not null);

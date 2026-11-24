@@ -2,6 +2,8 @@ using Binance.Net.Interfaces.Clients;
 using Binance.Net.Objects.Options;
 using Binance.Net.SymbolOrderBooks;
 using CryptoExchange.Net.Interfaces;
+using CryptoExchange.Net.Objects;
+using CryptoOrderBookDashboard.FeedHealth;
 using CryptoOrderBookDashboard.OrderBooks.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -13,6 +15,7 @@ public sealed class OrderBookHostedService(
     ILoggerFactory loggerFactory,
     IBinanceRestClient restClient,
     IBinanceSocketClient socketClient,
+    FeedHealthRegistry feedHealth,
     ILogger<OrderBookHostedService> logger) : BackgroundService
 {
     private readonly List<(OrderBookKey Key, ISymbolOrderBook Book)> _books = [];
@@ -46,6 +49,7 @@ public sealed class OrderBookHostedService(
                 book.OnStatusChange += (oldStatus, newStatus) =>
                     logger.LogInformation("Order book {Key} status changed: {Old} -> {New}", key, oldStatus, newStatus);
 
+                TrackHealth(key, book, stoppingToken);
                 store.Register(key, book);
                 _books.Add((key, book));
             }
@@ -73,6 +77,27 @@ public sealed class OrderBookHostedService(
         }
 
         await base.StopAsync(cancellationToken);
+    }
+
+    // Book updates and status changes feed the health registry. A book that stays "Synced" but
+    // stops updating is force-restarted by FeedHealthMonitor through Reconnect.
+    private void TrackHealth(OrderBookKey key, ISymbolOrderBook book, CancellationToken ct)
+    {
+        var handle = feedHealth.Register(FeedHealthRegistry.OrderBookFeed(key.Market, key.Symbol), "Order books", FeedKind.MessageAge);
+        book.OnOrderBookUpdate += _ => handle.MarkMessage();
+        book.OnStatusChange += (_, status) => handle.SetConnection(status switch
+        {
+            OrderBookStatus.Connecting => FeedConnection.Connecting,
+            OrderBookStatus.Syncing => FeedConnection.Syncing,
+            OrderBookStatus.Synced => FeedConnection.Connected,
+            OrderBookStatus.Reconnecting => FeedConnection.Reconnecting,
+            _ => FeedConnection.Disconnected,
+        });
+        handle.Reconnect = async () =>
+        {
+            await book.StopAsync();
+            await StartWithRetryAsync(key, book, ct);
+        };
     }
 
     // The library reconnects a book that was synced once, but if the very first start fails

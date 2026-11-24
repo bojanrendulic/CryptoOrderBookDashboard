@@ -1,0 +1,34 @@
+.feed-status {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #aaa;
+    font-size: 0.8rem;
+    cursor: help;
+    white-space: nowrap;
+}
+
+.feed-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background-color: #666;
+}
+
+.healthy .feed-dot {
+    background-color: #4caf50;
+}
+
+.degraded .feed-dot {
+    background-color: #f2c94c;
+}
+
+.problem {
+    color: #ffb4b4;
+}
+
+.problem .feed-dot {
+    background-color: #ff5252;
+    box-shadow: 0 0 0 3px rgba(255, 82, 82, 0.25);
+}

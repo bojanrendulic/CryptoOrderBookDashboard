@@ -9,7 +9,31 @@
 }
 
 .trade-tape-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
     margin-bottom: 0.25rem;
+}
+
+.trade-tape-age {
+    margin-left: auto;
+    color: #777;
+    font-size: 0.72rem;
+    cursor: help;
+}
+
+.trade-tape-conn {
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    background-color: #6b5a1e;
+    color: #f2e3b6;
+}
+
+.trade-tape-conn.problem {
+    background-color: #5b1e1e;
+    color: #f2b6b6;
 }
 
 .trade-tape-title {

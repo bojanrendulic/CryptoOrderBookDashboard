@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Binance.Net.Enums;
 using Binance.Net.Interfaces.Clients;
+using CryptoOrderBookDashboard.FeedHealth;
 
 namespace CryptoOrderBookDashboard.Funding;
 
@@ -10,8 +11,12 @@ namespace CryptoOrderBookDashboard.Funding;
 public sealed class PositioningService(
     FundingStore store,
     IBinanceRestClient restClient,
+    FeedHealthRegistry feedHealth,
     ILogger<PositioningService> logger) : BackgroundService
 {
+    // Polled over REST: healthy while some fetch has succeeded recently.
+    private readonly FeedHandle _health = feedHealth.Register(FeedHealthRegistry.PositioningFeed, "Funding", FeedKind.Rest);
+
     // Matches the 5-minute granularity of the ratio endpoints - fetching more often is pointless.
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
@@ -98,6 +103,9 @@ public sealed class PositioningService(
                 global?.LongShortRatio,
                 top?.LongShortRatio,
                 DateTime.UtcNow));
+
+            _health.SetConnection(FeedConnection.Connected);
+            _health.MarkMessage();
         }
         catch (Exception ex)
         {
