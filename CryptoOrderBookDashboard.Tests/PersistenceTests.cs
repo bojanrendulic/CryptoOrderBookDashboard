@@ -143,3 +143,29 @@ public sealed class PersistenceTests
         Assert.Equal(8, deleted);
     }
 }
+
+public sealed class MigrationCleanupTests
+{
+    [Fact]
+    public async Task Migration_2_removes_coin_margined_liquidations()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using (var connection = await db.Database.OpenAsync())
+        {
+            // Simulate a database written before the filter: roll back to version 1 and insert bad rows.
+            await connection.ExecuteAsync("PRAGMA user_version = 1;");
+            await connection.ExecuteAsync(
+                "INSERT INTO liquidations (symbol, side, time_ms, price, quantity, usd) VALUES " +
+                "('BTCUSD_PERP', 'Long', 1, 59485.9, 317, 18857030), ('BTCUSDT', 'Long', 2, 59000, 4, 236000)");
+            await connection.ExecuteAsync(
+                "INSERT INTO liquidation_minutes (symbol, minute_ms, side, usd, count) VALUES " +
+                "('BTCUSD_PERP', 0, 'Long', 18857030, 1), ('ETHUSDC', 0, 'Short', 5000, 1)");
+        }
+
+        await db.Database.InitializeAsync();
+
+        await using var check = await db.Database.OpenAsync();
+        Assert.Equal(new[] { "BTCUSDT" }, await check.QueryAsync<string>("SELECT symbol FROM liquidations"));
+        Assert.Equal(new[] { "ETHUSDC" }, await check.QueryAsync<string>("SELECT symbol FROM liquidation_minutes"));
+    }
+}

@@ -83,3 +83,11 @@ public sealed record LiquidationSummary(
 public sealed record LiquidationMinute(string Symbol, DateTime MinuteUtc, LiquidatedSide Side, decimal Usd, int Count);
 
 public sealed record FeedSession(DateTime StartUtc, DateTime EndUtc);
+
+public static class LiquidationSymbols
+{
+    // USD-M futures are margined and sized in USDT or USDC (quantity in coins). COIN-M symbols
+    // (BTCUSD_PERP, BTCUSD_250328, ...) are sized in contracts and must not be mixed in.
+    public static bool IsUsdMargined(string symbol) =>
+        symbol.Contains("USDT", StringComparison.Ordinal) || symbol.Contains("USDC", StringComparison.Ordinal);
+}

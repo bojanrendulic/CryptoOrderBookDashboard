@@ -50,6 +50,13 @@ public static class Migrations
             PRIMARY KEY (feed, start_ms)
         ) WITHOUT ROWID;
         """,
+
+        // 2: remove COIN-M liquidations stored before they were filtered out. Their quantity is in
+        // contracts, so their USD values were wrong (by ~600x for BTCUSD_PERP).
+        """
+        DELETE FROM liquidations WHERE symbol NOT LIKE '%USDT%' AND symbol NOT LIKE '%USDC%';
+        DELETE FROM liquidation_minutes WHERE symbol NOT LIKE '%USDT%' AND symbol NOT LIKE '%USDC%';
+        """,
     ];
 
     public static int LatestVersion => Scripts.Length;

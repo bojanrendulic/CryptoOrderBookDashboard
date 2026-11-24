@@ -29,6 +29,8 @@ public sealed class LiquidationHostedService(
 
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(30);
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _skippedSymbols = new(StringComparer.Ordinal);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -126,6 +128,19 @@ public sealed class LiquidationHostedService(
         {
             _health.MarkMessage();
             var data = update.Data;
+
+            // COIN-M events (e.g. BTCUSD_PERP) were observed arriving on this USD-M stream. Their
+            // quantity is in contracts ($100 each for BTC), not coins, so price x quantity would
+            // overstate them ~600x. Only USDT/USDC-margined symbols are sized correctly here.
+            if (!LiquidationSymbols.IsUsdMargined(data.Symbol))
+            {
+                if (_skippedSymbols.TryAdd(data.Symbol, 0))
+                {
+                    logger.LogInformation("Ignoring liquidations for non-USD-M symbol {Symbol}", data.Symbol);
+                }
+
+                return;
+            }
 
             // Size what was actually filled, at the average fill price - not the order's limit.
             var quantity = data.QuantityFilled > 0 ? data.QuantityFilled : data.Quantity;

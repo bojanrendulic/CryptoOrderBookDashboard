@@ -115,3 +115,15 @@ public sealed class LiquidationStoreTests
         Assert.False(store.GetSummary(now).Connected);
     }
 }
+
+public sealed class LiquidationSymbolTests
+{
+    [Theory]
+    [InlineData("BTCUSDT", true)]
+    [InlineData("ETHUSDC", true)]
+    [InlineData("BTCUSDT_250328", true)] // USD-M quarterly: still sized in coins
+    [InlineData("BTCUSD_PERP", false)]   // COIN-M: sized in $100 contracts
+    [InlineData("ETHUSD_250328", false)]
+    public void Only_usd_margined_symbols_are_accepted(string symbol, bool expected) =>
+        Assert.Equal(expected, CryptoOrderBookDashboard.Liquidations.LiquidationSymbols.IsUsdMargined(symbol));
+}
