@@ -58,3 +58,96 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+/* ---------------------------------------------------------------------------------------------
+   Filter bar and form controls, styled to match the dark panels.
+   Global (not component-scoped) because the same controls appear on every page.
+   --------------------------------------------------------------------------------------------- */
+
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.6rem 1.1rem;
+    margin-bottom: 1rem;
+    padding: 0.6rem 0.9rem 0.7rem;
+    background-color: #111;
+    border: 1px solid #333;
+    border-radius: 6px;
+}
+
+.filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.filter-field > label {
+    margin: 0;
+    color: #888;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.filter-bar .form-select {
+    min-width: 7.5rem;
+}
+
+/* Dark select / text inputs (Bootstrap's are white). */
+.form-select,
+.form-control {
+    min-height: 2.1rem;
+    padding-top: 0.3rem;
+    padding-bottom: 0.3rem;
+    background-color: #1a1a1a;
+    border: 1px solid #3a3a3a;
+    border-radius: 5px;
+    color: #eee;
+    font-size: 0.88rem;
+    transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.form-select {
+    padding-right: 2.1rem;
+    cursor: pointer;
+    /* Light chevron for the dark background. */
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23aaaaaa' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+    background-size: 12px 10px;
+    background-position: right 0.7rem center;
+}
+
+.form-select:hover,
+.form-control:hover {
+    border-color: #555;
+    background-color: #202020;
+}
+
+.form-select:focus,
+.form-control:focus {
+    border-color: #3d7be0;
+    background-color: #1e1e1e;
+    color: #fff;
+    box-shadow: 0 0 0 0.18rem rgba(61, 123, 224, 0.3);
+    outline: none;
+}
+
+.form-control::placeholder {
+    color: #777;
+}
+
+/* The opened list of a native select (honoured by Chromium/Edge and Firefox). */
+.form-select option {
+    background-color: #1a1a1a;
+    color: #eee;
+}
+
+.form-check-input {
+    background-color: #1a1a1a;
+    border-color: #555;
+}
+
+.form-check-input:checked {
+    background-color: #3d7be0;
+    border-color: #3d7be0;
+}

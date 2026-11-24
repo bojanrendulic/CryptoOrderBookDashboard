@@ -33,7 +33,7 @@
         </div>
     }
 
-    <div class="funding-controls">
+    <div class="funding-controls filter-bar">
         <input type="search" class="form-control w-auto" placeholder="Search symbol…" @bind="_search" @bind:event="oninput" @bind:after="ApplyView" aria-label="Search symbol" />
         <select class="form-select w-auto" @bind="_scope" @bind:after="ApplyView" aria-label="Scope">
             <option value="all">All USDT perpetuals</option>

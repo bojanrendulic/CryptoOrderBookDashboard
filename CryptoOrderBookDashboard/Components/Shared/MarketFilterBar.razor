@@ -1,24 +1,29 @@
 @inject IOptions<OrderBookDashboardOptions> Options
 
 @* Symbol + notional range selectors shared by the Order Book and Trades pages; pages can
-   append their own controls as child content.
+   append their own controls as child content. Wrap each extra control in a .filter-field
+   (label above the select) so it lines up with the shared ones; styles live in app.css.
    Symbols come from configuration, so adding one to appsettings.json is enough. *@
-<div class="d-flex align-items-center gap-2 mb-4">
-    <label for="@($"{IdPrefix}-symbol")" class="mb-0">Symbol:</label>
-    <select id="@($"{IdPrefix}-symbol")" class="form-select w-auto" value="@Symbol" @onchange="OnSymbolChangedAsync">
-        @foreach (var tracked in Options.Value.Symbols)
-        {
-            <option value="@tracked.Symbol">@tracked.GetDisplayName()</option>
-        }
-    </select>
+<div class="filter-bar">
+    <div class="filter-field">
+        <label for="@($"{IdPrefix}-symbol")">Symbol</label>
+        <select id="@($"{IdPrefix}-symbol")" class="form-select w-auto" value="@Symbol" @onchange="OnSymbolChangedAsync">
+            @foreach (var tracked in Options.Value.Symbols)
+            {
+                <option value="@tracked.Symbol">@tracked.GetDisplayName()</option>
+            }
+        </select>
+    </div>
 
-    <label for="@($"{IdPrefix}-size")" class="mb-0">@SizeLabel:</label>
-    <select id="@($"{IdPrefix}-size")" class="form-select w-auto" value="@Range.Key" @onchange="OnRangeChangedAsync">
-        @foreach (var range in Presets)
-        {
-            <option value="@range.Key">@range.Label</option>
-        }
-    </select>
+    <div class="filter-field">
+        <label for="@($"{IdPrefix}-size")">@SizeLabel</label>
+        <select id="@($"{IdPrefix}-size")" class="form-select w-auto" value="@Range.Key" @onchange="OnRangeChangedAsync">
+            @foreach (var range in Presets)
+            {
+                <option value="@range.Key">@range.Label</option>
+            }
+        </select>
+    </div>
 
     @ChildContent
 </div>

@@ -6,23 +6,27 @@
 
 <MarketFilterBar IdPrefix="orderbook" SizeLabel="Min size" Presets="NotionalRange.MinimumPresets"
                  @bind-Symbol="_selectedSymbol" @bind-Range="_selectedRange">
-    <label for="orderbook-group" class="mb-0 ms-2">Group:</label>
-    <select id="orderbook-group" class="form-select w-auto" value="@_grouping.Key"
-            @onchange="e => _grouping = PriceGrouping.FromKey(e.Value?.ToString())">
-        @foreach (var grouping in PriceGrouping.Presets)
-        {
-            <option value="@grouping.Key">@grouping.Label</option>
-        }
-    </select>
+    <div class="filter-field">
+        <label for="orderbook-group">Group</label>
+        <select id="orderbook-group" class="form-select w-auto" value="@_grouping.Key"
+                @onchange="e => _grouping = PriceGrouping.FromKey(e.Value?.ToString())">
+            @foreach (var grouping in PriceGrouping.Presets)
+            {
+                <option value="@grouping.Key">@grouping.Label</option>
+            }
+        </select>
+    </div>
 
-    <label for="orderbook-depth" class="mb-0 ms-2">Depth:</label>
-    <select id="orderbook-depth" class="form-select w-auto" value="@_depth.Key"
-            @onchange="e => _depth = DepthBand.FromKey(e.Value?.ToString())">
-        @foreach (var band in DepthBand.Presets)
-        {
-            <option value="@band.Key">@band.Label</option>
-        }
-    </select>
+    <div class="filter-field">
+        <label for="orderbook-depth">Depth</label>
+        <select id="orderbook-depth" class="form-select w-auto" value="@_depth.Key"
+                @onchange="e => _depth = DepthBand.FromKey(e.Value?.ToString())">
+            @foreach (var band in DepthBand.Presets)
+            {
+                <option value="@band.Key">@band.Label</option>
+            }
+        </select>
+    </div>
 </MarketFilterBar>
 
 @{

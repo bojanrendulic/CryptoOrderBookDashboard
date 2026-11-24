@@ -40,13 +40,10 @@
     font-size: 0.8rem;
 }
 
+/* Shares .filter-bar (app.css); controls here have no captions, so centre them. */
 .funding-controls {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-    color: #222;
+    color: #ccc;
 }
 
 .funding-count {
